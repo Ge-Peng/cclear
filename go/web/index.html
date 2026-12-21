@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>C盘清理大师 · TinyCat公开版</title>
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="%23142a1e"/><g fill="none" stroke="%233ddc84" stroke-width="2.2" stroke-linecap="round"><ellipse cx="16" cy="10" rx="8" ry="3"/><path d="M8 10v12c0 1.7 3.6 3 8 3s8-1.3 8-3V10"/><path d="M8 16c0 1.7 3.6 3 8 3s8-1.3 8-3"/></g></svg>'>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+          <path d="M4 6.5c0-1.4 3.6-2.5 8-2.5s8 1.1 8 2.5"/>
+          <path d="M4 6.5v11c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-11"/>
+          <path d="M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/>
+        </svg>
+      </div>
+      <div class="titles">
+        <h1>C盘清理大师 <span class="ver" id="ver">2.0</span></h1>
+        <p>TinyCat公开版 原生单文件 · 免安装 · 深度清理</p>
+      </div>
+    </div>
+
+    <div class="disk">
+      <div class="disk-line">
+        <span id="diskText">读取磁盘信息…</span>
+        <span id="diskPct" class="pct"></span>
+      </div>
+      <div class="disk-bar"><i id="diskFill"></i></div>
+    </div>
+
+    <div class="top-acts">
+      <span id="adminBadge" class="badge">检测权限…</span>
+      <button id="btnElevate" class="ghost hide">提权</button>
+      <button id="btnExit" class="ghost">退出</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab on" data-tab="clean">垃圾清理</button>
+    <button class="tab" data-tab="space">空间分析</button>
+    <button class="tab" data-tab="big">大文件</button>
+    <button class="tab" data-tab="assist">辅助功能</button>
+    <div class="spacer"></div>
+    <button id="btnSettings" class="ghost small">排除目录</button>
+  </nav>
+
+  <div class="body">
+    <main class="content">
+
+      <section id="tab-clean" class="pane on">
+        <div class="toolbar">
+          <button id="btnScan" class="primary">扫描垃圾</button>
+          <button id="btnOneKey" class="accent">一键深度清理</button>
+          <button id="btnClean" class="plain" disabled>清理选中 (0)</button>
+          <label class="switch"><input type="checkbox" id="chkOnlySafe" checked> 只显示安全项</label>
+          <span class="stat" id="scanStat"></span>
+        </div>
+        <div id="groups" class="groups">
+          <div class="empty">点击「扫描垃圾」，先看看到底是什么占用了 C 盘。</div>
+        </div>
+      </section>
+
+      <section id="tab-space" class="pane">
+        <div class="toolbar">
+          <button id="btnAnalyze" class="primary">开始全盘分析</button>
+          <span class="stat" id="anaStat">分析会遍历整个 C 盘，通常 1-3 分钟</span>
+        </div>
+        <div class="progress hide"><i id="anaProgress"></i></div>
+        <div class="ana-grid">
+          <div class="card-box">
+            <div class="box-title">C 盘根目录占用</div>
+            <div id="anaRoot" class="rows"><div class="empty">尚未分析</div></div>
+          </div>
+          <div class="card-box">
+            <div class="box-title" id="anaTopHead">
+              <span id="anaTopTitle">占用最大的子目录 <span class="hint">（前 40，点路径可下钻）</span></span>
+              <button id="btnDrillBack" class="ghost tiny hide">← 返回上级</button>
+            </div>
+            <div id="anaTop" class="rows"><div class="empty">尚未分析</div></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-big" class="pane">
+        <div class="toolbar">
+          <button id="btnAnalyze2" class="primary">开始全盘分析</button>
+          <button id="btnDelBig" class="danger" disabled>删除选中 (0)</button>
+          <span class="stat" id="bigStat">列出 100MB 以上的文件</span>
+        </div>
+        <div id="bigList" class="rows big"><div class="empty">尚未分析，点上面的按钮开始。</div></div>
+      </section>
+
+      <section id="tab-assist" class="pane">
+        <div class="toolbar">
+          <button id="btnMenuScan" class="primary">扫描右键菜单</button>
+          <button id="btnAppScan" class="primary">扫描应用列表</button>
+          <button id="btnPurgeBroken" class="danger" disabled>清理全部失效项 (0)</button>
+          <span class="stat" id="assistStat">删除前自动导出 .reg 备份，桌面上点「重启资源管理器」后失效项立即消失</span>
+        </div>
+
+        <div class="assist-grid">
+          <div class="card-box">
+            <div class="box-title">
+              <span>右键菜单项 <span class="hint" id="menuHint">尚未扫描</span></span>
+              <label class="switch"><input type="checkbox" id="chkMenuBroken"> 只看失效</label>
+            </div>
+            <div id="menuList" class="rows tall">
+              <div class="empty">点「扫描右键菜单」，会列出文件、文件夹、桌面等位置的经典菜单项</div>
+            </div>
+          </div>
+          <div class="card-box">
+            <div class="box-title">
+              <span>应用列表条目 <span class="hint" id="appHint">尚未扫描</span></span>
+              <label class="switch"><input type="checkbox" id="chkAppBroken" checked> 只看失效</label>
+            </div>
+            <div id="appList" class="rows tall">
+              <div class="empty">点「扫描应用列表」，找出卸载信息已失效的残留条目</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-box" style="margin-top:14px">
+          <div class="box-title">其他维护 <span class="hint">菜单样式与注册表备份</span></div>
+          <div class="tool-line">
+            <div class="tool-text">
+              <b>Windows 11 右键菜单样式</b>
+              <p id="classicState">检测中…</p>
+            </div>
+            <button id="btnClassicToggle" class="plain">切换为经典菜单</button>
+            <button id="btnRestartExplorer" class="ghost">重启资源管理器</button>
+          </div>
+          <div class="tool-line">
+            <div class="tool-text">
+              <b>注册表备份</b>
+              <p id="backupHint">删除条目时会先导出 .reg，可在这里还原</p>
+            </div>
+            <button id="btnBackups" class="ghost">查看备份</button>
+          </div>
+          <div id="backupList" class="rows hide"></div>
+        </div>
+      </section>
+
+    </main>
+
+    <aside class="logpanel">
+      <div class="log-head">
+        <span>运行日志</span>
+        <button id="btnClearLog" class="ghost tiny">清空</button>
+      </div>
+      <div id="log" class="log"></div>
+    </aside>
+  </div>
+</div>
+
+<div id="modal" class="modal hide">
+  <div class="modal-box">
+    <h3 id="modalTitle">排除目录</h3>
+    <p class="modal-tip" id="modalTip">每行一个路径，这些目录不会被扫描和清理（大文件列表也不包含）。</p>
+    <textarea id="modalText" spellcheck="false" placeholder="C:\Users\Administrator\Documents&#10;D:\备份"></textarea>
+    <div class="modal-acts">
+      <button id="modalCancel" class="ghost">取消</button>
+      <button id="modalOk" class="primary">保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>
