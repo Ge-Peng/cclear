@@ -219,6 +219,7 @@ button.tiny { padding: 2px 8px; font-size: 12px; border-radius: 7px; }
 
 .row .path.link { cursor: pointer; }
 .row .path.link:hover { color: #8cc4ff; text-decoration: underline; }
+.row.clickable { cursor: pointer; }
 .box-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 
 /* ---------- 辅助功能 ---------- */

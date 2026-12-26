@@ -5,6 +5,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"syscall"
 	"unsafe"
@@ -114,6 +116,25 @@ func shellExec(verb, target string) error {
 	if ret <= 32 {
 		return fmt.Errorf("ShellExecute 失败，代码 %d", ret)
 	}
+	return nil
+}
+
+// revealPath 用资源管理器打开路径：目录直接进入，文件则打开所在目录并选中它。
+// 不走 ShellExecute 的 "open" 动词，避免系统把路径当 URL 交给浏览器。
+func revealPath(p string) error {
+	info, err := os.Lstat(p)
+	if err != nil {
+		return err
+	}
+	args := []string{p}
+	if !info.IsDir() {
+		args = []string{"/select," + p}
+	}
+	cmd := exec.Command("explorer.exe", args...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
 	return nil
 }
 

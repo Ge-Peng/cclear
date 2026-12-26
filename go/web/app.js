@@ -333,6 +333,7 @@ async function doClean(ids) {
 let ana = { root: [], top: [], big: [] };
 let drillStack = [];
 const drillCache = new Map();
+const drillTook = new Map();
 
 function rowFor(path, size, max, opts = {}) {
   const row = el('div', 'row');
@@ -348,7 +349,15 @@ function rowFor(path, size, max, opts = {}) {
   if (opts.drill) {
     p.classList.add('link');
     p.title = '点击查看下一级';
-    p.addEventListener('click', () => drill(path));
+    p.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      drill(path);
+    });
+    row.classList.add('clickable');
+    row.addEventListener('click', (ev) => {
+      if (ev.target.closest('input,button')) return;
+      drill(path);
+    });
   }
   row.appendChild(p);
   const bar = el('div', 'bar');
@@ -380,6 +389,13 @@ function renderTopRows() {
   if (!cur) {
     const hint = el('span', 'hint', '（前 40，点路径可下钻）');
     title.appendChild(hint);
+  } else {
+    const items = drillCache.get(cur) || [];
+    const took = drillTook.get(cur);
+    const total = items.reduce((s, x) => s + (x.size || 0), 0);
+    const hint = el('span', 'hint',
+      `${items.length} 项 · 合计 ${fmtBytes(total)}` + (took == null ? '' : ` · 统计耗时 ${(took / 1000).toFixed(2)}s`));
+    title.appendChild(hint);
   }
 
   const list = cur ? (drillCache.get(cur) || []) : ana.top.slice(0, 40);
@@ -399,23 +415,43 @@ async function drill(path) {
   if (cached) {
     drillStack.push(path);
     renderTopRows();
+    log(`下钻 ${path}（命中缓存，${cached.length} 项）`, 'info');
     return;
   }
   state.busy = true;
   updateCleanButton();
   const box = $('#anaTop');
   box.textContent = '';
-  box.appendChild(el('div', 'empty', '正在统计 ' + path + ' …'));
+  const tip = el('div', 'empty', `正在统计 ${path} …`);
+  box.appendChild(tip);
+  log(`下钻 ${path}`, 'info');
+
+  const t0 = Date.now();
+  const started = new Date();
+  const timer = setInterval(() => {
+    tip.textContent = `正在统计 ${path} …  已用 ${((Date.now() - t0) / 1000).toFixed(1)}s`;
+  }, 100);
+  tip.textContent = `正在统计 ${path} …  已用 0.0s`;
+
   try {
     const r = await api('/api/ls', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ path }),
     });
-    drillCache.set(r.path, (r.items || []).filter((x) => x.dir || x.size > 0));
+    clearInterval(timer);
+    const items = (r.items || []).filter((x) => x.dir || x.size > 0);
+    const tookMs = typeof r.took === 'number' ? r.took : Date.now() - t0;
+    drillCache.set(r.path, items);
+    drillTook.set(r.path, tookMs);
     drillStack.push(r.path);
     renderTopRows();
+    const secs = (tookMs / 1000).toFixed(2);
+    $('#anaStat').textContent =
+      `下钻完成：${r.path} · ${items.length} 项 · 统计耗时 ${secs}s（${started.toTimeString().slice(0, 8)} 发起）`;
+    log(`统计完成：${r.path}，${items.length} 项，合计 ${fmtBytes(r.total || 0)}，耗时 ${secs}s`, 'ok');
   } catch (e) {
+    clearInterval(timer);
     log('统计失败：' + e.message, 'err');
     renderTopRows();
   }
@@ -432,11 +468,12 @@ function drillBack() {
 function renderAnalysis() {
   drillStack = [];
   drillCache.clear();
+  drillTook.clear();
   const maxRoot = Math.max(1, ...ana.root.map((x) => x.size));
   const boxRoot = $('#anaRoot');
   boxRoot.textContent = '';
   for (const d of ana.root.slice(0, 12)) {
-    boxRoot.appendChild(rowFor(d.path, d.size, maxRoot, { actions: true }));
+    boxRoot.appendChild(rowFor(d.path, d.size, maxRoot, { actions: !!d.dir, drill: !!d.dir }));
   }
   renderTopRows();
   renderBig();

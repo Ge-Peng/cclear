@@ -23,7 +23,7 @@ import (
 var webFS embed.FS
 
 var (
-	version  = "2.2.0"
+	version  = "2.2.3"
 	token    string
 	busy     int32
 	lastPing atomic.Int64
@@ -446,9 +446,12 @@ func handleLs(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]any{"error": "路径无效"})
 		return
 	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(systemDrive(), p)
+	}
 	info, err := os.Lstat(p)
 	if err != nil || !info.IsDir() {
-		writeJSON(w, 400, map[string]any{"error": "目录不存在"})
+		writeJSON(w, 400, map[string]any{"error": "目录不存在：" + p})
 		return
 	}
 	if !atomic.CompareAndSwapInt32(&busy, 0, 1) {
@@ -457,16 +460,24 @@ func handleLs(w http.ResponseWriter, r *http.Request) {
 	}
 	defer atomic.StoreInt32(&busy, 0)
 
+	start := time.Now()
 	items, err := listDir(p)
+	took := time.Since(start).Milliseconds()
 	if err != nil {
-		writeJSON(w, 500, map[string]any{"error": err.Error()})
+		writeJSON(w, 500, map[string]any{"error": err.Error(), "took": took})
 		return
 	}
 	parent := filepath.Dir(p)
 	if len(filepath.VolumeName(parent)) == len(parent) {
 		parent = ""
 	}
-	writeJSON(w, 200, map[string]any{"path": p, "parent": parent, "items": items})
+	var total int64
+	for _, it := range items {
+		total += it.Size
+	}
+	writeJSON(w, 200, map[string]any{
+		"path": p, "parent": parent, "items": items, "took": took, "total": total,
+	})
 }
 
 // ---------------- 辅助功能：右键菜单 / 应用列表 ----------------
@@ -671,11 +682,14 @@ func handleReveal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := filepath.Clean(envExpand(target))
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(systemDrive(), p)
+	}
 	if _, err := os.Lstat(p); err != nil {
-		writeJSON(w, 404, map[string]any{"error": "路径不存在"})
+		writeJSON(w, 404, map[string]any{"error": "路径不存在：" + p})
 		return
 	}
-	if err := shellExec("open", p); err != nil {
+	if err := revealPath(p); err != nil {
 		writeJSON(w, 500, map[string]any{"error": err.Error()})
 		return
 	}

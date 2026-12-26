@@ -14,6 +14,7 @@ import (
 type DirSize struct {
 	Path string `json:"path"`
 	Size int64  `json:"size"`
+	Dir  bool   `json:"dir"`
 }
 
 type BigFile struct {
@@ -24,6 +25,9 @@ type BigFile struct {
 
 const bigFileThreshold = 100 << 20 // 100MB
 const bigFileKeep = 400
+
+// rootFilesKey 根目录散落文件的合成条目名（不是真实目录）
+const rootFilesKey = "(根目录散落文件)"
 
 type analyzer struct {
 	root  string
@@ -232,15 +236,21 @@ func analyzeDrive(root string, emit func(map[string]any)) {
 
 	a.mu.Lock()
 	if rootFiles > 0 {
-		a.d1["(根目录散落文件)"] += rootFiles
+		a.d1[rootFilesKey] += rootFiles
 	}
 	d1list := make([]DirSize, 0, len(a.d1))
 	for k, v := range a.d1 {
-		d1list = append(d1list, DirSize{Path: k, Size: v})
+		if k == rootFilesKey {
+			// 根目录下散落的文件，不是目录，不能下钻也不能定位
+			d1list = append(d1list, DirSize{Path: rootFilesKey, Size: v, Dir: false})
+			continue
+		}
+		// k 只是一级目录名（如 Windows），必须补回盘符与路径，否则前端拿到的是相对路径
+		d1list = append(d1list, DirSize{Path: filepath.Join(root, k), Size: v, Dir: true})
 	}
 	d2list := make([]DirSize, 0, len(a.d2))
 	for k, v := range a.d2 {
-		d2list = append(d2list, DirSize{Path: filepath.Join(root, k), Size: v})
+		d2list = append(d2list, DirSize{Path: filepath.Join(root, k), Size: v, Dir: true})
 	}
 	big := a.big
 	a.mu.Unlock()

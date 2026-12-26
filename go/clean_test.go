@@ -22,6 +22,52 @@ func TestEnvExpandKeepsDollarDirs(t *testing.T) {
 	}
 }
 
+// TestAnalyzeEmitsDirFlag 校验空间分析结果带 dir 标记，否则前端无法点击下钻
+func TestAnalyzeEmitsDirFlag(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "big")
+	if err := os.MkdirAll(filepath.Join(sub, "inner"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "inner", "a.bin"), make([]byte, 4096), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var done map[string]any
+	analyzeDrive(root, func(v map[string]any) {
+		if v["type"] == "done" {
+			done = v
+		}
+	})
+	if done == nil {
+		t.Fatal("没有收到 done 事件")
+	}
+
+	check := func(key string) {
+		list, ok := done[key].([]DirSize)
+		if !ok || len(list) == 0 {
+			t.Fatalf("%s 为空", key)
+		}
+		anyDir := false
+		for _, d := range list {
+			if d.Dir {
+				anyDir = true
+				if !filepath.IsAbs(d.Path) {
+					t.Errorf("%s 里的目录路径不是绝对路径：%q", key, d.Path)
+				}
+				if _, err := os.Stat(d.Path); err != nil {
+					t.Errorf("%s 里的目录不存在：%q", key, d.Path)
+				}
+			}
+		}
+		if !anyDir {
+			t.Errorf("%s 里没有任何 dir=true 的条目：%+v", key, list)
+		}
+	}
+	check("root")
+	check("top")
+}
+
 func TestIsDangerousRoot(t *testing.T) {
 	bad := []string{`C:\`, `c:\Windows`, `C:\Users`, `C:\Users\Administrator`, `C:\Program Files`}
 	for _, p := range bad {
